@@ -3,6 +3,17 @@ interface Env {
   GEMINI_API_KEY?: string;
 }
 
+const FIREBASE_AUTH_ORIGIN = "https://gen-lang-client-0030813366.firebaseapp.com";
+
+async function proxyFirebaseAuth(request: Request): Promise<Response> {
+  const incomingUrl = new URL(request.url);
+  const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, FIREBASE_AUTH_ORIGIN);
+  // Proxy the Firebase helper endpoint on the same hostname seen by the browser.
+  // Keep the original method, headers, body, and upstream redirect response.
+  const upstreamRequest = new Request(upstreamUrl.toString(), request);
+  return fetch(upstreamRequest, { redirect: "manual" });
+}
+
 const categories = ["it", "wallet", "keys", "personal", "other"] as const;
 type Category = (typeof categories)[number];
 
@@ -105,6 +116,12 @@ async function categorize(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/__/auth" || url.pathname.startsWith("/__/auth/")) {
+      if (!["GET", "HEAD", "POST", "OPTIONS"].includes(request.method)) {
+        return json({ error: "Method not allowed" }, 405);
+      }
+      return proxyFirebaseAuth(request);
+    }
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({ ok: true, timestamp: Date.now() });
     }
