@@ -1,7 +1,25 @@
-# SCSS
+# SCSS — PNRU Lost & Found
 
-Repository for the PNRU Lost & Found application.
+Source repository for the PNRU Lost & Found web application.
 
-Deployment target: Cloudflare Worker `scss`.
+## Tech stack
+- React 19 + TypeScript + Vite
+- Firebase Authentication and Firestore
+- Cloudflare Workers deployment
 
-See project source and deployment configuration in this repository.
+## Configuration
+- Configure the Gemini API key as a Cloudflare Worker secret named `GEMINI_API_KEY`.
+- Firebase client settings are in `firebase-applet-config.json`; restrict Firebase Auth authorized domains to the intended production domains.
+
+## Local development
+```bash
+npm install
+npm run dev
+```
+
+## Production build
+```bash
+npm run build
+```
+
+Deployment configuration and the Worker entrypoint are in `wrangler.jsonc` and `worker.ts`.
