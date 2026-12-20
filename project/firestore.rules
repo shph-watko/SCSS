@@ -1,0 +1,824 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(emailId) {
+      return emailId is string
+        && emailId.size() >= 5
+        && emailId.size() <= 160
+        && emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticatedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 5;
+    }
+
+    function isVerifiedUser() {
+      return isAuthenticatedUser()
+        && request.auth.token.email_verified == true;
+    }
+
+    function isHostAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == '6810121224017@pnru.ac.th';
+    }
+
+    function isApprovedAdminEmail(emailLower) {
+      return exists(/databases/$(database)/documents/approved_admin_emails/$(emailLower))
+        && (
+          !('status' in get(/databases/$(database)/documents/approved_admin_emails/$(emailLower)).data)
+          || get(/databases/$(database)/documents/approved_admin_emails/$(emailLower)).data.status == 'accepted'
+        );
+    }
+
+    function isAdmin() {
+      return isHostAdmin() || (
+        isVerifiedUser() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+          isApprovedAdminEmail(request.auth.token.email.lower())
+        )
+      );
+    }
+
+    function isValidPinHash(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidLostFoundItem(data) {
+      return data.keys().hasAll([
+          'type',
+          'status',
+          'title',
+          'category',
+          'location',
+          'description',
+          'contact',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type',
+          'status',
+          'title',
+          'category',
+          'location',
+          'description',
+          'contact',
+          'imageUrl',
+          'driveFileId',
+          'driveFileUrl',
+          'driveImageUrl',
+          'isDemo',
+          'authorUid',
+          'authorEmail',
+          'notifyEmail',
+          'returnNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.type is string
+        && data.type in ['lost', 'found']
+        && data.status is string
+        && data.status in ['lost', 'found', 'returned']
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.category is string
+        && data.category in ['it', 'wallet', 'keys', 'personal', 'other']
+        && data.location is string
+        && data.location.size() >= 1
+        && data.location.size() <= 120
+        && data.description is string
+        && data.description.size() <= 800
+        && data.contact is string
+        && data.contact.size() >= 1
+        && data.contact.size() <= 120
+        && data.authorUid is string
+        && data.authorUid.size() >= 1
+        && data.authorUid.size() <= 128
+        && (!('authorEmail' in data) || (data.authorEmail is string && data.authorEmail.size() <= 160))
+        && (!('notifyEmail' in data) || (data.notifyEmail is string && data.notifyEmail.size() <= 160))
+        && (!('returnNote' in data) || (data.returnNote is string && data.returnNote.size() <= 300))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 450000))
+        && (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 160))
+        && (!('driveFileUrl' in data) || (data.driveFileUrl is string && data.driveFileUrl.size() <= 500))
+        && (!('driveImageUrl' in data) || (data.driveImageUrl is string && data.driveImageUrl.size() <= 500))
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidItemPin(data) {
+      return data.keys().hasAll(['pinHash', 'createdAt'])
+        && data.keys().hasOnly(['pinHash', 'createdAt'])
+        && isValidPinHash(data.pinHash)
+        && data.createdAt == request.time;
+    }
+
+    function isValidPinVerification(data) {
+      return data.keys().hasAll(['action', 'pinHash', 'createdAt'])
+        && data.keys().hasOnly(['action', 'pinHash', 'createdAt'])
+        && data.action is string
+        && data.action in ['return', 'delete']
+        && isValidPinHash(data.pinHash)
+        && data.createdAt == request.time;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.role == 'admin'
+        && data.createdAt == request.time;
+    }
+
+    function isValidApprovedAdminEmail(data, emailId) {
+      return data.keys().hasAll(['email', 'role', 'approvedByUid', 'approvedByEmail', 'createdAt'])
+        && data.keys().hasOnly([
+          'email',
+          'displayName',
+          'role',
+          'approvedByUid',
+          'approvedByEmail',
+          'status',
+          'acceptedAt',
+          'createdAt'
+        ])
+        && data.email is string
+        && data.email == emailId
+        && data.email != '6810121224017@pnru.ac.th'
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.role == 'admin'
+        && data.approvedByUid is string
+        && data.approvedByUid.size() >= 1
+        && data.approvedByUid.size() <= 128
+        && data.approvedByEmail is string
+        && data.approvedByEmail.size() >= 5
+        && data.approvedByEmail.size() <= 160
+        && (!('status' in data) || (data.status is string && data.status in ['pending', 'accepted']))
+        && (!('acceptedAt' in data) || data.acceptedAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.note is string
+        && data.note.size() <= 300
+        && data.status is string
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSheetConfig(data) {
+      return data.keys().hasAll(['spreadsheetId', 'spreadsheetUrl', 'sheetTitle', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'spreadsheetId',
+          'spreadsheetUrl',
+          'sheetTitle',
+          'driveFolderId',
+          'driveFolderUrl',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.spreadsheetId is string
+        && data.spreadsheetId.size() >= 1
+        && data.spreadsheetId.size() <= 160
+        && data.spreadsheetUrl is string
+        && data.spreadsheetUrl.size() >= 1
+        && data.spreadsheetUrl.size() <= 300
+        && data.sheetTitle is string
+        && data.sheetTitle.size() >= 1
+        && data.sheetTitle.size() <= 100
+        && (!('driveFolderId' in data) || (data.driveFolderId is string && data.driveFolderId.size() <= 160))
+        && (!('driveFolderUrl' in data) || (data.driveFolderUrl is string && data.driveFolderUrl.size() <= 500))
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll([
+          'itemId',
+          'itemTitle',
+          'itemType',
+          'itemStatus',
+          'ownerUid',
+          'participantUid',
+          'lastMessage',
+          'lastSenderUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'itemId',
+          'itemTitle',
+          'itemType',
+          'itemStatus',
+          'ownerUid',
+          'ownerEmail',
+          'participantUid',
+          'participantEmail',
+          'participantName',
+          'lastMessage',
+          'lastSenderUid',
+          'meetupSpot',
+          'ownerLastReadAt',
+          'participantLastReadAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.itemId is string
+        && data.itemId.size() >= 1
+        && data.itemId.size() <= 128
+        && data.itemTitle is string
+        && data.itemTitle.size() >= 1
+        && data.itemTitle.size() <= 120
+        && data.itemType is string
+        && data.itemType in ['lost', 'found']
+        && data.itemStatus is string
+        && data.itemStatus in ['lost', 'found', 'returned']
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160))
+        && data.participantUid is string
+        && data.participantUid.size() >= 1
+        && data.participantUid.size() <= 128
+        && (!('participantEmail' in data) || (data.participantEmail is string && data.participantEmail.size() <= 160))
+        && (!('participantName' in data) || (data.participantName is string && data.participantName.size() <= 120))
+        && data.lastMessage is string
+        && data.lastMessage.size() >= 1
+        && data.lastMessage.size() <= 500
+        && data.lastSenderUid is string
+        && data.lastSenderUid.size() >= 1
+        && data.lastSenderUid.size() <= 128
+        && (!('meetupSpot' in data) || (data.meetupSpot is string && data.meetupSpot.size() <= 160))
+        && (!('ownerLastReadAt' in data) || data.ownerLastReadAt is timestamp)
+        && (!('participantLastReadAt' in data) || data.participantLastReadAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderUid', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'senderEmail', 'senderName', 'text', 'meetupSpot', 'createdAt'])
+        && data.senderUid is string
+        && data.senderUid.size() >= 1
+        && data.senderUid.size() <= 128
+        && (!('senderEmail' in data) || (data.senderEmail is string && data.senderEmail.size() <= 160))
+        && (!('senderName' in data) || (data.senderName is string && data.senderName.size() <= 120))
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 500
+        && (!('meetupSpot' in data) || (data.meetupSpot is string && data.meetupSpot.size() <= 160))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserUsage(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'provider',
+          'loginCount',
+          'firstLoginAt',
+          'lastLoginAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'provider',
+          'loginCount',
+          'lastUserAgent',
+          'firstLoginAt',
+          'lastLoginAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.provider is string
+        && data.provider.size() >= 1
+        && data.provider.size() <= 40
+        && data.loginCount is int
+        && data.loginCount >= 1
+        && (!('lastUserAgent' in data) || (data.lastUserAgent is string && data.lastUserAgent.size() <= 120))
+        && data.firstLoginAt is timestamp
+        && data.lastLoginAt is timestamp;
+    }
+
+    function isValidUserItemPin(data) {
+      return data.keys().hasAll([
+          'itemId',
+          'itemTitle',
+          'ownerUid',
+          'pinCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'itemId',
+          'itemTitle',
+          'ownerUid',
+          'ownerEmail',
+          'pinCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.itemId is string
+        && data.itemId.size() >= 1
+        && data.itemId.size() <= 128
+        && data.itemTitle is string
+        && data.itemTitle.size() >= 1
+        && data.itemTitle.size() <= 120
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160))
+        && data.pinCode is string
+        && data.pinCode.size() == 4
+        && data.pinCode.matches('^[0-9]{4}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Startup connectivity test endpoint
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Legacy UID admin whitelist (managed exclusively by Host Admin)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isHostAdmin());
+      allow list: if isHostAdmin() && request.query.limit <= 100;
+      allow create, update: if isHostAdmin() && isValidId(uid) && isValidAdminDoc(incoming());
+      allow delete: if isHostAdmin() && isValidId(uid);
+    }
+
+    // Admin-invited / approved multi-admin list keyed by lowercase email
+    match /approved_admin_emails/{emailId} {
+      allow get: if isValidEmailId(emailId) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.token.email.lower() == emailId)
+      );
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if isAdmin()
+        && isValidEmailId(emailId)
+        && isValidApprovedAdminEmail(incoming(), emailId)
+        && incoming().status == 'pending'
+        && incoming().approvedByUid == request.auth.uid
+        && incoming().approvedByEmail == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && !('acceptedAt' in incoming());
+      allow update: if isValidEmailId(emailId)
+        && isValidApprovedAdminEmail(incoming(), emailId)
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isVerifiedUser()
+            && request.auth.token.email.lower() == emailId
+            && (!('status' in existing()) || existing().status == 'pending')
+            && incoming().status == 'accepted'
+            && incoming().acceptedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedAt'])
+          )
+          ||
+          (
+            isHostAdmin()
+            && incoming().approvedByUid == request.auth.uid
+            && incoming().approvedByEmail == request.auth.token.email.lower()
+          )
+        );
+      allow delete: if isValidEmailId(emailId) && (
+        isHostAdmin() ||
+        (isAdmin() && existing().approvedByUid == request.auth.uid && ('status' in existing()) && existing().status == 'pending') ||
+        (isVerifiedUser() && request.auth.token.email.lower() == emailId && ('status' in existing()) && existing().status == 'pending')
+      );
+    }
+
+    // User requests for admin access (Host Admin approves or rejects)
+    match /admin_requests/{uid} {
+      allow get: if isValidId(uid) && (
+        isHostAdmin() ||
+        (isVerifiedUser() && request.auth.uid == uid)
+      );
+      allow list: if isHostAdmin() && request.query.limit <= 100;
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && request.auth.uid == uid
+        && !isHostAdmin()
+        && isValidAdminRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isValidAdminRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isHostAdmin()
+            && incoming().status in ['pending', 'approved', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          (
+            isVerifiedUser()
+            && request.auth.uid == uid
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'note', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && (
+        isHostAdmin() ||
+        (isVerifiedUser() && request.auth.uid == uid)
+      );
+    }
+
+    // Central Google Sheet config (Admin writes, signed-in users can read spreadsheetId for appending rows)
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isAuthenticatedUser();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidSheetConfig(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Campus Lost & Found board items
+    match /lost_found_items/{itemId} {
+      allow get: if isValidId(itemId);
+
+      allow list: if request.query.limit <= 100;
+
+      // Must be signed in with any email account to create a report
+      allow create: if isValidId(itemId)
+        && isAuthenticatedUser()
+        && isValidLostFoundItem(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (!('isDemo' in incoming()) && incoming().status == incoming().type) ||
+          ('isDemo' in incoming() && incoming().isDemo == false && incoming().status == incoming().type) ||
+          ('isDemo' in incoming() && incoming().isDemo == true && incoming().status in ['lost', 'found', 'returned'])
+        )
+        && existsAfter(/databases/$(database)/documents/item_pins/$(itemId))
+        && existsAfter(/databases/$(database)/documents/user_item_pins/$(itemId));
+
+      // Tier 1 (Admin): full management of item details and status
+      // Tier 2 (Self-Service PIN): devices can close active case to 'returned' with matching 4-digit PIN
+      allow update: if isValidId(itemId)
+        && isValidLostFoundItem(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'type',
+              'status',
+              'title',
+              'category',
+              'location',
+              'description',
+              'contact',
+              'imageUrl',
+              'driveFileId',
+              'driveFileUrl',
+              'driveImageUrl',
+              'notifyEmail',
+              'returnNote',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            existing().status != 'returned' &&
+            incoming().status == 'returned' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnNote', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/item_pins/$(itemId)) &&
+            existsAfter(/databases/$(database)/documents/pin_verifications/$(itemId)) &&
+            getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.action == 'return' &&
+            getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.createdAt == request.time &&
+            getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.pinHash == get(/databases/$(database)/documents/item_pins/$(itemId)).data.pinHash
+          )
+        );
+
+      // Action: Delete item (Admin override OR PIN-verified atomically)
+      allow delete: if isValidId(itemId) && (
+        isAdmin()
+        ||
+        (
+          exists(/databases/$(database)/documents/item_pins/$(itemId)) &&
+          existsAfter(/databases/$(database)/documents/pin_verifications/$(itemId)) &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.action == 'delete' &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.pinHash == get(/databases/$(database)/documents/item_pins/$(itemId)).data.pinHash
+        )
+      );
+    }
+
+    // Private 1-on-1 handover chat threads between item owner and responder
+    match /chat_threads/{threadId} {
+      allow get: if isValidId(threadId) && (
+        isAdmin() ||
+        (
+          isAuthenticatedUser()
+          && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid)
+        )
+      );
+
+      allow list: if (isAdmin() && request.query.limit <= 100) || (
+        isAuthenticatedUser()
+        && request.query.limit <= 50
+        && (resource.data.ownerUid == request.auth.uid || resource.data.participantUid == request.auth.uid)
+      );
+
+      allow create: if isValidId(threadId)
+        && isAuthenticatedUser()
+        && isValidChatThread(incoming())
+        && incoming().participantUid == request.auth.uid
+        && incoming().lastSenderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('ownerLastReadAt' in incoming()))
+        && (!('participantLastReadAt' in incoming()) || incoming().participantLastReadAt == request.time)
+        && threadId == (incoming().itemId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/lost_found_items/$(incoming().itemId))
+        && incoming().ownerUid == get(/databases/$(database)/documents/lost_found_items/$(incoming().itemId)).data.authorUid;
+
+      allow update: if isValidId(threadId)
+        && isAuthenticatedUser()
+        && isValidChatThread(incoming())
+        && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid)
+        && incoming().itemId == existing().itemId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().participantUid == existing().participantUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            incoming().updatedAt == request.time
+            && incoming().lastSenderUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'itemTitle',
+              'itemStatus',
+              'lastMessage',
+              'lastSenderUid',
+              'meetupSpot',
+              'ownerLastReadAt',
+              'participantLastReadAt',
+              'updatedAt'
+            ])
+            && (
+              !incoming().diff(existing()).affectedKeys().hasAny(['ownerLastReadAt']) ||
+              (existing().ownerUid == request.auth.uid && incoming().ownerLastReadAt == request.time)
+            )
+            && (
+              !incoming().diff(existing()).affectedKeys().hasAny(['participantLastReadAt']) ||
+              (existing().participantUid == request.auth.uid && incoming().participantLastReadAt == request.time)
+            )
+          )
+          ||
+          (
+            incoming().updatedAt == existing().updatedAt
+            && incoming().lastMessage == existing().lastMessage
+            && incoming().lastSenderUid == existing().lastSenderUid
+            && incoming().itemTitle == existing().itemTitle
+            && incoming().itemStatus == existing().itemStatus
+            && (
+              (
+                existing().ownerUid == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['ownerLastReadAt'])
+                && incoming().ownerLastReadAt == request.time
+              )
+              ||
+              (
+                existing().participantUid == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['participantLastReadAt'])
+                && incoming().participantLastReadAt == request.time
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(threadId) && (
+        isAdmin() ||
+        (isAuthenticatedUser() && (existing().ownerUid == request.auth.uid || existing().participantUid == request.auth.uid))
+      );
+
+      // Subcollection: real-time handover chat messages
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId)
+          && isValidId(messageId)
+          && isAuthenticatedUser()
+          && exists(/databases/$(database)/documents/chat_threads/$(threadId))
+          && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/chat_threads/$(threadId)).data.ownerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chat_threads/$(threadId)).data.participantUid == request.auth.uid
+          );
+
+        allow list: if isValidId(threadId)
+          && isAuthenticatedUser()
+          && request.query.limit <= 100
+          && exists(/databases/$(database)/documents/chat_threads/$(threadId))
+          && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/chat_threads/$(threadId)).data.ownerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chat_threads/$(threadId)).data.participantUid == request.auth.uid
+          );
+
+        allow create: if isValidId(threadId)
+          && isValidId(messageId)
+          && isAuthenticatedUser()
+          && isValidChatMessage(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/chat_threads/$(threadId))
+          && (
+            getAfter(/databases/$(database)/documents/chat_threads/$(threadId)).data.ownerUid == request.auth.uid ||
+            getAfter(/databases/$(database)/documents/chat_threads/$(threadId)).data.participantUid == request.auth.uid
+          )
+          && getAfter(/databases/$(database)/documents/chat_threads/$(threadId)).data.updatedAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Non-readable 4-digit PIN hashes (1:1 with lost_found_items)
+    match /item_pins/{itemId} {
+      allow read: if false;
+      allow create: if isValidId(itemId)
+        && isValidItemPin(incoming())
+        && (
+          (
+            isAuthenticatedUser()
+            && existsAfter(/databases/$(database)/documents/lost_found_items/$(itemId))
+          )
+          ||
+          (
+            isAdmin()
+            && exists(/databases/$(database)/documents/lost_found_items/$(itemId))
+          )
+        );
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidItemPin(incoming())
+        && exists(/databases/$(database)/documents/lost_found_items/$(itemId));
+      allow delete: if isValidId(itemId) && (
+        isAdmin()
+        ||
+        (
+          existsAfter(/databases/$(database)/documents/pin_verifications/$(itemId)) &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.action == 'delete' &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.pinHash == existing().pinHash
+        )
+      );
+    }
+
+    // Non-readable atomic PIN verification proofs
+    match /pin_verifications/{itemId} {
+      allow read: if false;
+      allow create, update: if isValidId(itemId)
+        && isValidPinVerification(incoming())
+        && exists(/databases/$(database)/documents/item_pins/$(itemId))
+        && incoming().pinHash == get(/databases/$(database)/documents/item_pins/$(itemId)).data.pinHash;
+      allow delete: if false;
+    }
+
+    // User sign-in and usage history (PII isolated to owner & admins)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (
+        (isAuthenticatedUser() && request.auth.uid == uid) ||
+        isAdmin()
+      );
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if isValidId(uid)
+        && isAuthenticatedUser()
+        && request.auth.uid == uid
+        && isValidUserUsage(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().loginCount == 1
+        && incoming().firstLoginAt == request.time
+        && incoming().lastLoginAt == request.time;
+      allow update: if isValidId(uid)
+        && isAuthenticatedUser()
+        && request.auth.uid == uid
+        && isValidUserUsage(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().firstLoginAt == existing().firstLoginAt
+        && incoming().lastLoginAt == request.time
+        && incoming().loginCount == existing().loginCount + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'provider',
+          'loginCount',
+          'lastUserAgent',
+          'lastLoginAt'
+        ]);
+      allow delete: if isHostAdmin() && isValidId(uid);
+    }
+
+    // Protected 4-digit PIN vault (readable ONLY by the item owner and admins)
+    match /user_item_pins/{itemId} {
+      allow get: if isValidId(itemId) && (
+        isAdmin() ||
+        (isAuthenticatedUser() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if (isAdmin() && request.query.limit <= 100) || (
+        isAuthenticatedUser()
+        && request.query.limit <= 100
+        && resource.data.ownerUid == request.auth.uid
+      );
+      allow create: if isValidId(itemId)
+        && isValidUserItemPin(incoming())
+        && incoming().itemId == itemId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAuthenticatedUser()
+            && incoming().ownerUid == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/lost_found_items/$(itemId))
+          )
+          ||
+          (
+            isAdmin()
+            && exists(/databases/$(database)/documents/lost_found_items/$(itemId))
+            && incoming().ownerUid == get(/databases/$(database)/documents/lost_found_items/$(itemId)).data.authorUid
+          )
+        );
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidUserItemPin(incoming())
+        && incoming().itemId == existing().itemId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['pinCode', 'itemTitle', 'updatedAt']);
+      allow delete: if isValidId(itemId) && (
+        isAdmin()
+        ||
+        (
+          exists(/databases/$(database)/documents/item_pins/$(itemId)) &&
+          existsAfter(/databases/$(database)/documents/pin_verifications/$(itemId)) &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.action == 'delete' &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/pin_verifications/$(itemId)).data.pinHash == get(/databases/$(database)/documents/item_pins/$(itemId)).data.pinHash
+        )
+      );
+    }
+  }
+}

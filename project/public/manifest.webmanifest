@@ -1,0 +1,26 @@
+{
+  "name": "PNRU Lost & Found — มหาวิทยาลัยราชภัฏพระนคร",
+  "short_name": "PNRU Lost&Found",
+  "description": "ระบบแจ้งของหาย-เก็บได้ สำหรับนักศึกษาและบุคลากรมหาวิทยาลัยราชภัฏพระนคร (Smart Campus Platform)",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0E4D31",
+  "background_color": "#EAF2EC",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/assets/aistudio/_________________________________________97f1c9ca.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/aistudio/_________________________________________97f1c9ca.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

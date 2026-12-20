@@ -1,0 +1,6 @@
+{
+  "name": "PNRU Lost & Found",
+  "description": "ระบบแจ้งของหาย-เก็บได้ สำหรับนักศึกษาและบุคลากรมหาวิทยาลัยราชภัฏพระนคร (Smart Campus Platform)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

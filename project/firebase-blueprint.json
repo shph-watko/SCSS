@@ -1,0 +1,624 @@
+{
+  "entities": {
+    "LostFoundItem": {
+      "title": "LostFoundItem",
+      "description": "A campus lost or found item report posted on PNRU Lost & Found.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["lost", "found"],
+          "description": "Whether the item was lost or found."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lost", "found", "returned"],
+          "description": "Current status of the report."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Short descriptive title of the item."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["it", "wallet", "keys", "personal", "other"],
+          "description": "Item category identifier."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Campus building or location where the item was lost or found."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 800,
+          "description": "Additional details about the item."
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Reporter contact channel (Line ID, phone, Instagram, etc.)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 450000,
+          "description": "Optional compressed JPEG data URL, Drive display URL, or bundled asset path."
+        },
+        "driveFileId": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional Google Drive file ID for high-resolution uploaded image."
+        },
+        "driveFileUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google Drive webViewLink to inspect the full-resolution photo."
+        },
+        "driveImageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google Drive high-resolution image display URL."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Whether this item was created by Demo Mode."
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the signed-in reporter."
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Verified email of the signed-in reporter."
+        },
+        "notifyEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional email address to notify when the item is returned or case closed."
+        },
+        "returnNote": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional handover or return confirmation note added when closing the case."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was last updated."
+        }
+      },
+      "required": [
+        "type",
+        "status",
+        "title",
+        "category",
+        "location",
+        "description",
+        "contact",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ItemPin": {
+      "title": "ItemPin",
+      "description": "Write-only salted SHA-256 PIN hash for self-service case management.",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Salted SHA-256 hex digest of the 4-digit self-service PIN."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the PIN record was created or reset."
+        }
+      },
+      "required": ["pinHash", "createdAt"]
+    },
+    "PinVerification": {
+      "title": "PinVerification",
+      "description": "Atomic PIN proof document written in a batch with status update or delete.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["return", "delete"],
+          "description": "Self-service action authorized by the PIN."
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Salted SHA-256 hex digest matching ItemPin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of verification."
+        }
+      },
+      "required": ["action", "pinHash", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized campus administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Admin email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "ApprovedAdminEmail": {
+      "title": "ApprovedAdminEmail",
+      "description": "Host-approved campus administrator record keyed by lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Approved administrator email address (lowercase)."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display name or note for this administrator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Granted administrator role."
+        },
+        "approvedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Host Admin UID who approved this administrator."
+        },
+        "approvedByEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Host Admin email who approved this administrator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was invited/approved."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"],
+          "description": "Invitation acceptance status. Invited admins must accept before accessing admin tools."
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invited user accepted admin access."
+        }
+      },
+      "required": ["email", "role", "approvedByUid", "approvedByEmail", "createdAt"]
+    },
+    "AdminRequest": {
+      "title": "AdminRequest",
+      "description": "Request submitted by a signed-in user asking Host Admin for admin privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the requester."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Verified email of the requester."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of the requester."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional reason or department note."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval status controlled by Host Admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "note", "status", "createdAt", "updatedAt"]
+    },
+    "GoogleSheetConfig": {
+      "title": "GoogleSheetConfig",
+      "description": "Central Google Sheet metadata managed by Admin.",
+      "type": "object",
+      "properties": {
+        "spreadsheetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Google Sheets spreadsheet ID."
+        },
+        "spreadsheetUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Google Sheets URL."
+        },
+        "sheetTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Active tab title in the spreadsheet."
+        },
+        "driveFolderId": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional Google Drive folder ID storing high-resolution uploaded item images."
+        },
+        "driveFolderUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google Drive folder URL."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Admin UID who updated the sheet configuration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last sync."
+        }
+      },
+      "required": ["spreadsheetId", "spreadsheetUrl", "sheetTitle", "updatedByUid", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Private 1-on-1 real-time handover chat thread linked to a lost or found item.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "ID of the related LostFoundItem."
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Title of the related item."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["lost", "found"],
+          "description": "Type of the related item."
+        },
+        "itemStatus": {
+          "type": "string",
+          "enum": ["lost", "found", "returned"],
+          "description": "Latest status of the related item."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Author UID of the post owner."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional email of the post owner."
+        },
+        "participantUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the responder/finder/owner initiating contact."
+        },
+        "participantEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional email of the responder."
+        },
+        "participantName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of the responder."
+        },
+        "lastMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Latest message preview."
+        },
+        "lastSenderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the last message sender."
+        },
+        "meetupSpot": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional agreed campus handover point."
+        },
+        "ownerLastReadAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the post owner last read the thread."
+        },
+        "participantLastReadAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the participant last read the thread."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when thread started."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest message."
+        }
+      },
+      "required": [
+        "itemId",
+        "itemTitle",
+        "itemType",
+        "itemStatus",
+        "ownerUid",
+        "participantUid",
+        "lastMessage",
+        "lastSenderUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time chat message within a private item handover thread.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Verified Firebase Auth UID of sender."
+        },
+        "senderEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Verified email of sender."
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of sender."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Chat message body."
+        },
+        "meetupSpot": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional handover location tag attached to message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when sent."
+        }
+      },
+      "required": ["senderUid", "text", "createdAt"]
+    },
+    "UserUsageRecord": {
+      "title": "UserUsageRecord",
+      "description": "Sign-in and campus platform usage record for each signed-in user keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Lowercase Google email address of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name from Google profile."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile photo URL."
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Sign-in provider identifier (e.g. google.com)."
+        },
+        "loginCount": {
+          "type": "integer",
+          "description": "Total recorded sign-in sessions."
+        },
+        "lastUserAgent": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Short browser/device environment summary."
+        },
+        "firstLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's first sign-in."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's most recent sign-in."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "provider",
+        "loginCount",
+        "firstLoginAt",
+        "lastLoginAt"
+      ]
+    },
+    "UserItemPin": {
+      "title": "UserItemPin",
+      "description": "Protected 4-digit PIN record readable only by the item author and administrators.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "ID of the linked LostFoundItem."
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Title of the linked item."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the item author."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Email address of the item author."
+        },
+        "pinCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$",
+          "description": "4-digit self-service PIN set by the author or reset by admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the PIN was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the PIN was last updated."
+        }
+      },
+      "required": ["itemId", "itemTitle", "ownerUid", "pinCode", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/lost_found_items/{itemId}": {
+      "schema": { "$ref": "#/entities/LostFoundItem" },
+      "description": "Campus lost and found item posts."
+    },
+    "/item_pins/{itemId}": {
+      "schema": { "$ref": "#/entities/ItemPin" },
+      "description": "Non-readable PIN hashes linked 1:1 with lost_found_items."
+    },
+    "/pin_verifications/{itemId}": {
+      "schema": { "$ref": "#/entities/PinVerification" },
+      "description": "Non-readable atomic PIN verification proofs for return/delete actions."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Legacy UID-based campus administrator whitelist."
+    },
+    "/approved_admin_emails/{emailId}": {
+      "schema": { "$ref": "#/entities/ApprovedAdminEmail" },
+      "description": "Host-approved multi-admin list keyed by lowercase email."
+    },
+    "/admin_requests/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRequest" },
+      "description": "Pending and processed requests for admin privileges."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GoogleSheetConfig" },
+      "description": "Admin-managed Google Sheet reference for syncing reports."
+    },
+    "/chat_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Private 1-on-1 handover chat threads between item owner and responder."
+    },
+    "/chat_threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time handover chat messages inside a thread."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserUsageRecord" },
+      "description": "User usage and sign-in records restricted to owner and admins."
+    },
+    "/user_item_pins/{itemId}": {
+      "schema": { "$ref": "#/entities/UserItemPin" },
+      "description": "Protected 4-digit PIN vault restricted to item owner and admins."
+    }
+  }
+}
